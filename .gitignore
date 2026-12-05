@@ -1,0 +1,9 @@
+node_modules/
+data/
+*.jks
+*.keystore
+*.apk
+*.aab
+.env
+.env.*
+.DS_Store

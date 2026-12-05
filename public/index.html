@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PlayShip — Automated Google Play Release Studio</title>
+    <meta
+      name="description"
+      content="Inspect Android APK and AAB builds, validate Google Play Store compliance, manage tracks and store listings, and automate publishing via the Google Play Developer API."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Persistent Pipeline Rail -->
+      <aside class="pipeline-rail" aria-label="Publishing pipeline stages">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">PlayShip</div>
+            <div class="brand-sub">Google Play Release Studio</div>
+          </div>
+        </div>
+
+        <div class="rail-section-label">Release Pipeline</div>
+        <nav class="stage-nav" id="stage-nav">
+          <button type="button" class="stage-btn active" id="nav-stage-1" data-stage="build">
+            <span class="stage-num">1</span>
+            <span class="stage-meta">
+              <div class="stage-name">Build & Pre-Flight</div>
+              <div class="stage-hint" id="rail-hint-build">Upload .apk or .aab</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="stage-btn" id="nav-stage-2" data-stage="auth">
+            <span class="stage-num">2</span>
+            <span class="stage-meta">
+              <div class="stage-name">Play Console Auth</div>
+              <div class="stage-hint" id="rail-hint-auth">Sandbox mode</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="stage-btn" id="nav-stage-3" data-stage="release">
+            <span class="stage-num">3</span>
+            <span class="stage-meta">
+              <div class="stage-name">Release & Track</div>
+              <div class="stage-hint" id="rail-hint-release">Internal · Completed</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="stage-btn" id="nav-stage-4" data-stage="listing">
+            <span class="stage-num">4</span>
+            <span class="stage-meta">
+              <div class="stage-name">Store Listing</div>
+              <div class="stage-hint" id="rail-hint-listing">Optional sync</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="stage-btn" id="nav-stage-5" data-stage="publish">
+            <span class="stage-num">5</span>
+            <span class="stage-meta">
+              <div class="stage-name">Automate & Publish</div>
+              <div class="stage-hint" id="rail-hint-publish">Ready to validate</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+        </nav>
+
+        <div class="rail-divider"></div>
+        <div class="rail-section-label">Automation</div>
+        <nav class="stage-nav">
+          <button type="button" class="stage-btn" id="nav-stage-history" data-stage="history">
+            <span class="stage-num">H</span>
+            <span class="stage-meta">
+              <div class="stage-name">Release History</div>
+              <div class="stage-hint" id="rail-hint-history">Past uploads & logs</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="stage-btn" id="nav-stage-cicd" data-stage="cicd">
+            <span class="stage-num">CI</span>
+            <span class="stage-meta">
+              <div class="stage-name">CI/CD & CLI Export</div>
+              <div class="stage-hint">GitHub Actions & script</div>
+            </span>
+            <span class="stage-dot" aria-hidden="true"></span>
+          </button>
+        </nav>
+
+        <div class="rail-footer">
+          <div class="active-build-pill" id="active-build-summary">
+            <div class="label">Active Build</div>
+            <div class="pkg" id="rail-pkg-name">No build loaded</div>
+            <div class="sub" id="rail-build-meta">Drop an .apk or .aab in Stage 1</div>
+          </div>
+          <a
+            href="/api/export/source.zip"
+            download="playship-source.zip"
+            class="btn btn-secondary btn-sm"
+            style="margin-top: 10px; width: 100%; justify-content: center; text-decoration: none"
+            id="btn-download-source-zip"
+          >
+            Download Source (.zip)
+          </a>
+        </div>
+      </aside>
+
+      <!-- Main Stage Workspace -->
+      <main class="workspace">
+        <!-- ==================== STAGE 1: BUILD & PRE-FLIGHT ==================== -->
+        <section class="stage-panel active" id="panel-build" aria-labelledby="heading-build">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Stage 1 of 5</div>
+              <h1 id="heading-build">Build Inspection & Play Store Pre-Flight</h1>
+              <p>
+                Drop your compiled <code>.apk</code> or <code>.aab</code> artifact. PlayShip inspects binary
+                <code>AndroidManifest.xml</code>, signing certificates, native 64-bit ABIs, and Play Store policy gates before upload.
+              </p>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-sample-apk">Try Sample .APK</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-sample-aab">Try Sample .AAB</button>
+            </div>
+          </header>
+
+          <div class="sheet">
+            <div class="dropzone" id="build-dropzone" role="button" tabindex="0" aria-label="Upload Android APK or AAB file">
+              <input type="file" id="build-file-input" accept=".apk,.aab" class="hidden" />
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <div class="dropzone-title" id="dropzone-status-title">Drop your .apk or .aab build here</div>
+              <div class="dropzone-sub" id="dropzone-status-sub">
+                Supports signed release Android App Bundles (.aab) and Android Packages (.apk) up to 500 MB
+              </div>
+              <div class="dropzone-actions">
+                <button type="button" class="btn btn-primary" id="btn-browse-build">Choose APK / AAB File</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Build Inspection Output (hidden until loaded) -->
+          <div id="build-inspection-area" class="hidden">
+            <!-- Critical APK vs AAB Guidance Banner (shown when APK is uploaded) -->
+            <div class="callout callout-warn hidden" id="apk-aab-banner">
+              <div>
+                <div class="callout-title">You uploaded an .APK — Important Google Play Requirement</div>
+                <div class="callout-body">
+                  Google Play requires <strong>Android App Bundles (<code>.aab</code>)</strong> for all new apps published since August 2021.
+                  APKs are only accepted by the Play API for updating legacy apps created before Aug 2021.
+                  <br /><br />
+                  <strong>If you have your Android project source code:</strong> generate a release <code>.aab</code> with Gradle and drop it above:
+                  <pre class="code-snippet">./gradlew bundleRelease
+# Output: app/build/outputs/bundle/release/app-release.aab</pre>
+                  <strong>If you are updating a legacy pre-2021 app:</strong> PlayShip can still upload this <code>.apk</code> directly via <code>edits.apks.upload</code>.
+                </div>
+              </div>
+            </div>
+
+            <div class="sheet">
+              <div class="sheet-header">
+                <div>
+                  <h2 class="sheet-title" id="inspected-filename">Build Artifact</h2>
+                  <p class="sheet-desc" id="inspected-subtitle">Parsed manifest & certificate summary</p>
+                </div>
+                <div id="inspected-overall-badge"></div>
+              </div>
+
+              <div class="spec-strip">
+                <div class="spec-cell">
+                  <div class="spec-label">Package ID</div>
+                  <div class="spec-value mono" id="spec-pkg">—</div>
+                  <div class="spec-sub" id="spec-label">—</div>
+                </div>
+                <div class="spec-cell">
+                  <div class="spec-label">Version</div>
+                  <div class="spec-value" id="spec-version">—</div>
+                  <div class="spec-sub mono" id="spec-format">—</div>
+                </div>
+                <div class="spec-cell">
+                  <div class="spec-label">SDK Targets</div>
+                  <div class="spec-value" id="spec-sdk">—</div>
+                  <div class="spec-sub" id="spec-sdk-sub">—</div>
+                </div>
+                <div class="spec-cell">
+                  <div class="spec-label">Signing & Size</div>
+                  <div class="spec-value" id="spec-size">—</div>
+                  <div class="spec-sub" id="spec-signing">—</div>
+                </div>
+              </div>
+
+              <div class="sheet-header" style="margin-top: 8px; margin-bottom: 12px">
+                <div>
+                  <div class="sheet-title">Pre-Flight Compliance Checks</div>
+                  <div class="sheet-desc" id="compliance-summary-text">Automated validation against Google Play publishing rules</div>
+                </div>
+              </div>
+
+              <div class="check-list" id="compliance-check-list"></div>
+
+              <details class="inspector-details" style="margin-top: 16px">
+                <summary>
+                  <span>Deep Binary Inspector (Certificate SHA-256, Permissions, Native ABIs)</span>
+                  <span class="badge badge-neutral" id="inspector-meta-count">Inspect</span>
+                </summary>
+                <div class="split-2">
+                  <div>
+                    <div class="spec-label">Signing Certificate</div>
+                    <pre class="code-snippet" id="cert-details-pre">No certificate found</pre>
+                  </div>
+                  <div>
+                    <div class="spec-label">Artifact Internals</div>
+                    <pre class="code-snippet" id="artifact-internals-pre">—</pre>
+                  </div>
+                </div>
+                <div style="margin-top: 14px">
+                  <div class="spec-label">Declared Permissions</div>
+                  <div class="perm-chips" id="permissions-list"></div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="stage-footer-nav">
+            <span class="field-help">Upload an APK or AAB to auto-fill package ID and version metadata across all stages.</span>
+            <button type="button" class="btn btn-dark" id="btn-next-from-build">Continue to Play Console Auth →</button>
+          </div>
+        </section>
+
+        <!-- ==================== STAGE 2: PLAY CONSOLE AUTH ==================== -->
+        <section class="stage-panel" id="panel-auth" aria-labelledby="heading-auth">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Stage 2 of 5</div>
+              <h2 id="heading-auth">Google Play Console Connection</h2>
+              <p>
+                Connect a Google Cloud Service Account JSON key to automate uploads through the official
+                <code>androidpublisher</code> v3 API — or stay in Sandbox Mode to test the full pipeline first.
+              </p>
+            </div>
+            <div class="header-actions" id="auth-status-badge-wrap">
+              <span class="badge badge-neutral" id="auth-header-badge">Sandbox Mode</span>
+            </div>
+          </header>
+
+          <div class="split-2">
+            <!-- Credentials Card -->
+            <div class="sheet">
+              <div class="sheet-header">
+                <div>
+                  <h3 class="sheet-title">Service Account JSON Key</h3>
+                  <p class="sheet-desc">Stored only in local server memory — private key is never sent back to the browser.</p>
+                </div>
+              </div>
+
+              <div id="creds-disconnected-view">
+                <div class="form-grid">
+                  <div class="field-group">
+                    <label class="field-label" for="sa-file-input">Upload Service Account .json File</label>
+                    <input type="file" id="sa-file-input" accept=".json,application/json" class="input" />
+                  </div>
+
+                  <div class="field-group">
+                    <label class="field-label" for="sa-json-textarea">Or Paste Service Account JSON</label>
+                    <textarea
+                      id="sa-json-textarea"
+                      class="textarea mono"
+                      rows="6"
+                      placeholder='{"type": "service_account", "project_id": "...", "client_email": "...@....iam.gserviceaccount.com", "private_key": "-----BEGIN PRIVATE KEY-----..."}'
+                    ></textarea>
+                  </div>
+
+                  <div style="display: flex; gap: 10px">
+                    <button type="button" class="btn btn-primary" id="btn-save-creds">Connect Service Account</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="creds-connected-view" class="hidden">
+                <div class="callout callout-pass">
+                  <div>
+                    <div class="callout-title">Service Account Connected</div>
+                    <div class="callout-body">
+                      <div><strong>Email:</strong> <code id="sa-connected-email">—</code></div>
+                      <div><strong>GCP Project:</strong> <code id="sa-connected-project">—</code></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <div class="field-group">
+                    <label class="field-label" for="verify-package-input">Target Package ID to Verify</label>
+                    <input type="text" id="verify-package-input" class="input mono" placeholder="com.yourcompany.app" />
+                  </div>
+                  <div style="display: flex; gap: 10px; flex-wrap: wrap">
+                    <button type="button" class="btn btn-primary" id="btn-verify-play">Verify Play Console Access</button>
+                    <button type="button" class="btn btn-danger-outline" id="btn-disconnect-creds">Disconnect Key</button>
+                  </div>
+                </div>
+
+                <div id="verify-result-box" class="hidden" style="margin-top: 16px"></div>
+              </div>
+            </div>
+
+            <!-- One-Time Manual Play Console Prerequisites -->
+            <div class="sheet">
+              <div class="sheet-header">
+                <div>
+                  <h3 class="sheet-title">One-Time Play Console Prerequisites</h3>
+                  <p class="sheet-desc">Google Play's API cannot perform these initial account/app setup steps; complete them once.</p>
+                </div>
+                <span class="badge badge-info" id="prereq-progress-badge">0 / 5</span>
+              </div>
+
+              <div class="checklist" id="play-prereq-checklist">
+                <label class="checklist-item">
+                  <input type="checkbox" data-prereq="dev_account" />
+                  <div>
+                    <div class="checklist-title">1. Google Play Developer Account verified</div>
+                    <div class="checklist-sub">Registered at play.google.com/console ($25 one-time fee + identity verification).</div>
+                  </div>
+                </label>
+
+                <label class="checklist-item">
+                  <input type="checkbox" data-prereq="first_upload" />
+                  <div>
+                    <div class="checklist-title">2. Create app & upload first build manually once</div>
+                    <div class="checklist-sub">Google Play API requires the app record to exist first; after the initial manual draft/internal upload, PlayShip automates every release.</div>
+                  </div>
+                </label>
+
+                <label class="checklist-item">
+                  <input type="checkbox" data-prereq="api_enabled" />
+                  <div>
+                    <div class="checklist-title">3. Enable Google Play Android Developer API in GCP</div>
+                    <div class="checklist-sub">In Google Cloud Console -> APIs & Services -> enable "Google Play Android Developer API" and create a Service Account JSON key.</div>
+                  </div>
+                </label>
+
+                <label class="checklist-item">
+                  <input type="checkbox" data-prereq="grant_perms" />
+                  <div>
+                    <div class="checklist-title">4. Invite Service Account in Play Console -> Users & Permissions</div>
+                    <div class="checklist-sub">Grant "Release apps to testing tracks", "Release to production", and "Manage store presence".</div>
+                  </div>
+                </label>
+
+                <label class="checklist-item">
+                  <input type="checkbox" data-prereq="policy_forms" />
+                  <div>
+                    <div class="checklist-title">5. Complete App Content & Personal Account Closed Testing</div>
+                    <div class="checklist-sub">Fill Data Safety, Privacy Policy, Content Rating, and (for personal accounts) 14-day closed testing with 12+ opted-in testers before production.</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-footer-nav">
+            <button type="button" class="btn btn-secondary" id="btn-back-to-build">← Back to Build</button>
+            <button type="button" class="btn btn-dark" id="btn-next-from-auth">Continue to Release & Track →</button>
+          </div>
+        </section>
+
+        <!-- ==================== STAGE 3: RELEASE & TRACK ==================== -->
+        <section class="stage-panel" id="panel-release" aria-labelledby="heading-release">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Stage 3 of 5</div>
+              <h2 id="heading-release">Release Track, Rollout & What's New</h2>
+              <p>Choose which Google Play track receives this build, configure staged rollout percentages, and author localized release notes.</p>
+            </div>
+          </header>
+
+          <div class="sheet">
+            <div class="sheet-header">
+              <div>
+                <h3 class="sheet-title">Target Release Track</h3>
+                <p class="sheet-desc">Start with Internal Testing for instant verification before promoting to Closed, Open, or Production.</p>
+              </div>
+            </div>
+
+            <div class="track-grid" id="track-selector">
+              <button type="button" class="track-option selected" id="track-internal" data-track="internal">
+                <div class="track-option-title">
+                  <span>Internal</span>
+                  <span class="badge badge-pass">Fastest</span>
+                </div>
+                <div class="track-option-desc">Up to 100 testers. Available within seconds with no Play review wait.</div>
+              </button>
+
+              <button type="button" class="track-option" id="track-alpha" data-track="alpha">
+                <div class="track-option-title">
+                  <span>Closed (Alpha)</span>
+                  <span class="badge badge-neutral">Invite</span>
+                </div>
+                <div class="track-option-desc">Targeted email lists / Google Groups. Required for new personal account 14-day test.</div>
+              </button>
+
+              <button type="button" class="track-option" id="track-beta" data-track="beta">
+                <div class="track-option-title">
+                  <span>Open (Beta)</span>
+                  <span class="badge badge-neutral">Public</span>
+                </div>
+                <div class="track-option-desc">Public early access listing on Google Play for broad user feedback.</div>
+              </button>
+
+              <button type="button" class="track-option" id="track-production" data-track="production">
+                <div class="track-option-title">
+                  <span>Production</span>
+                  <span class="badge badge-warn">Live</span>
+                </div>
+                <div class="track-option-desc">Ships to all Play Store users. Supports gradual staged rollouts (1%–100%).</div>
+              </button>
+            </div>
+
+            <div class="split-2">
+              <div class="form-grid">
+                <div class="field-group">
+                  <label class="field-label" for="release-package-input">Package Name (Application ID)</label>
+                  <input type="text" id="release-package-input" class="input mono" placeholder="com.yourcompany.app" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="release-name-input">Release Name</label>
+                  <input type="text" id="release-name-input" class="input" placeholder="e.g., 2.4.0 (240)" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="release-status-select">Release Status</label>
+                  <select id="release-status-select" class="select">
+                    <option value="completed">Completed — Roll out to 100% immediately</option>
+                    <option value="draft">Draft — Upload & stage without submitting for review</option>
+                    <option value="inProgress">Staged Rollout — Gradual percentage rollout</option>
+                    <option value="halted">Halted — Pause rollout</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="rollout-box" id="rollout-slider-box">
+                  <div class="field-label-row">
+                    <label class="field-label" for="rollout-percent-slider">Staged Rollout Percentage</label>
+                    <span class="badge badge-info mono" id="rollout-percent-label">100%</span>
+                  </div>
+                  <input type="range" id="rollout-percent-slider" min="1" max="99" value="10" disabled />
+                  <div class="rollout-marks">
+                    <span>1%</span>
+                    <span>10%</span>
+                    <span>25%</span>
+                    <span>50%</span>
+                    <span>99%</span>
+                  </div>
+                  <div class="field-help" id="rollout-help-text" style="margin-top: 6px">
+                    Switch Release Status to "Staged Rollout" to control gradual user fraction.
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="update-priority-select">In-App Update Priority (0–5)</label>
+                  <select id="update-priority-select" class="select">
+                    <option value="0">0 — Default (standard background update)</option>
+                    <option value="1">1 — Low priority</option>
+                    <option value="2">2 — Minor improvements</option>
+                    <option value="3">3 — Recommended flexible update</option>
+                    <option value="4">4 — High priority update</option>
+                    <option value="5">5 — Critical immediate security/bugfix update</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-header">
+              <div>
+                <h3 class="sheet-title">Localized Release Notes ("What's New")</h3>
+                <p class="sheet-desc">Google Play allows up to 500 characters per locale.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-add-locale-note">+ Add Locale</button>
+            </div>
+            <div id="release-notes-container"></div>
+          </div>
+
+          <div class="stage-footer-nav">
+            <button type="button" class="btn btn-secondary" id="btn-back-to-auth">← Back to Auth</button>
+            <button type="button" class="btn btn-dark" id="btn-next-from-release">Continue to Store Listing →</button>
+          </div>
+        </section>
+
+        <!-- ==================== STAGE 4: STORE LISTING & ASSETS ==================== -->
+        <section class="stage-panel" id="panel-listing" aria-labelledby="heading-listing">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Stage 4 of 5</div>
+              <h2 id="heading-listing">Store Listing & Visual Assets</h2>
+              <p>Optionally sync your Google Play title, descriptions, icon, feature graphic, and screenshots alongside your build upload.</p>
+            </div>
+          </header>
+
+          <div class="split-listing">
+            <div>
+              <div class="sheet">
+                <div class="toggle-row" style="margin-bottom: 18px">
+                  <div>
+                    <div class="field-label">Sync store listing updates during publish</div>
+                    <div class="field-help">When enabled, PlayShip calls <code>edits.listings.patch</code> and uploads attached graphics.</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="toggle-sync-listing" checked />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="form-grid" id="listing-fields-wrap">
+                  <div class="field-group">
+                    <label class="field-label" for="listing-locale-select">Listing Language</label>
+                    <select id="listing-locale-select" class="select">
+                      <option value="en-US">English (United States) — en-US</option>
+                      <option value="en-GB">English (United Kingdom) — en-GB</option>
+                      <option value="zh-CN">Chinese (Simplified) — zh-CN</option>
+                      <option value="zh-TW">Chinese (Traditional) — zh-TW</option>
+                      <option value="es-419">Spanish (Latin America) — es-419</option>
+                      <option value="ja-JP">Japanese — ja-JP</option>
+                      <option value="ko-KR">Korean — ko-KR</option>
+                      <option value="de-DE">German — de-DE</option>
+                      <option value="fr-FR">French — fr-FR</option>
+                    </select>
+                  </div>
+
+                  <div class="field-group">
+                    <div class="field-label-row">
+                      <label class="field-label" for="listing-title-input">App Name (Title)</label>
+                      <span class="char-counter" id="counter-title">0 / 30</span>
+                    </div>
+                    <input type="text" id="listing-title-input" class="input" maxlength="35" placeholder="e.g., Nova Notes" />
+                  </div>
+
+                  <div class="field-group">
+                    <div class="field-label-row">
+                      <label class="field-label" for="listing-short-input">Short Description</label>
+                      <span class="char-counter" id="counter-short">0 / 80</span>
+                    </div>
+                    <input
+                      type="text"
+                      id="listing-short-input"
+                      class="input"
+                      maxlength="90"
+                      placeholder="Fast, offline-first markdown notebook synced across your devices."
+                    />
+                  </div>
+
+                  <div class="field-group">
+                    <div class="field-label-row">
+                      <label class="field-label" for="listing-full-input">Full Description</label>
+                      <span class="char-counter" id="counter-full">0 / 4000</span>
+                    </div>
+                    <textarea
+                      id="listing-full-input"
+                      class="textarea"
+                      rows="6"
+                      placeholder="Describe your app's key features, privacy commitment, and what sets it apart..."
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sheet">
+                <div class="sheet-header">
+                  <div>
+                    <h3 class="sheet-title">Play Store Graphic Assets</h3>
+                    <p class="sheet-desc">Server-side dimension checks verify exact Google Play requirements before upload.</p>
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <div class="asset-slot">
+                    <div>
+                      <div class="field-label">App Icon (512 × 512 px PNG)</div>
+                      <div class="field-help" id="asset-status-icon">Not attached</div>
+                    </div>
+                    <div>
+                      <input type="file" id="upload-icon-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-icon">Upload Icon</button>
+                    </div>
+                  </div>
+
+                  <div class="asset-slot">
+                    <div>
+                      <div class="field-label">Feature Graphic (1024 × 500 px)</div>
+                      <div class="field-help" id="asset-status-feature">Not attached</div>
+                    </div>
+                    <div>
+                      <input type="file" id="upload-feature-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-feature">Upload Graphic</button>
+                    </div>
+                  </div>
+
+                  <div class="asset-slot">
+                    <div>
+                      <div class="field-label">Phone Screenshots (min 320 px, max 2:1 ratio)</div>
+                      <div class="field-help" id="asset-status-screenshots">0 screenshots attached</div>
+                    </div>
+                    <div>
+                      <input type="file" id="upload-screenshot-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-screenshot">+ Add Screenshot</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Google Play Store Listing Preview -->
+            <aside class="store-preview" aria-label="Google Play Store listing preview">
+              <div class="store-preview-bar">
+                <span>Google Play Preview</span>
+                <span class="mono" id="preview-locale-tag">en-US</span>
+              </div>
+
+              <div class="preview-app-head">
+                <div class="preview-icon" id="preview-icon-box">N</div>
+                <div>
+                  <div class="preview-app-title" id="preview-title">Your App Name</div>
+                  <div class="preview-app-pkg mono" id="preview-pkg">com.yourcompany.app</div>
+                </div>
+              </div>
+
+              <div class="preview-install-btn">Install</div>
+
+              <div class="preview-feature-graphic" id="preview-feature-box">
+                Feature Graphic (1024 × 500)
+              </div>
+
+              <div class="preview-screenshots hidden" id="preview-screenshots-strip"></div>
+
+              <div class="preview-section-h">About this app</div>
+              <div class="preview-short-desc" id="preview-short">
+                Your concise 80-character Play Store tagline appears here.
+              </div>
+              <div class="preview-full-desc" id="preview-full">
+                Full store description preview updates live as you type.
+              </div>
+            </aside>
+          </div>
+
+          <div class="stage-footer-nav">
+            <button type="button" class="btn btn-secondary" id="btn-back-to-release">← Back to Release</button>
+            <button type="button" class="btn btn-dark" id="btn-next-from-listing">Review & Publish →</button>
+          </div>
+        </section>
+
+        <!-- ==================== STAGE 5: AUTOMATE & PUBLISH ==================== -->
+        <section class="stage-panel" id="panel-publish" aria-labelledby="heading-publish">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Stage 5 of 5</div>
+              <h2 id="heading-publish">Automate & Publish to Google Play</h2>
+              <p>Review your release payload, validate with a dry run, or execute the complete automated Google Play API transaction.</p>
+            </div>
+          </header>
+
+          <div id="publish-mode-banner" class="callout callout-info">
+            <div>
+              <div class="callout-title" id="publish-mode-title">Sandbox Simulation Mode Active</div>
+              <div class="callout-body" id="publish-mode-desc">
+                No Service Account JSON is connected yet. Running the pipeline will simulate every Google Play API call step-by-step without touching Google servers. Connect your Service Account in Stage 2 for real Play Console publishing.
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-header">
+              <div>
+                <h3 class="sheet-title">Release Manifest Summary</h3>
+                <p class="sheet-desc">Exact parameters that will be transmitted to Google Play Android Developer API v3</p>
+              </div>
+            </div>
+
+            <div class="spec-strip">
+              <div class="spec-cell">
+                <div class="spec-label">Artifact</div>
+                <div class="spec-value" id="sum-artifact">No build selected</div>
+                <div class="spec-sub mono" id="sum-version">—</div>
+              </div>
+              <div class="spec-cell">
+                <div class="spec-label">Package ID</div>
+                <div class="spec-value mono" id="sum-pkg">—</div>
+                <div class="spec-sub" id="sum-compliance">—</div>
+              </div>
+              <div class="spec-cell">
+                <div class="spec-label">Target Track</div>
+                <div class="spec-value" id="sum-track">internal</div>
+                <div class="spec-sub" id="sum-status">completed (100%)</div>
+              </div>
+              <div class="spec-cell">
+                <div class="spec-label">Listing & Assets</div>
+                <div class="spec-value" id="sum-listing">Sync enabled</div>
+                <div class="spec-sub" id="sum-assets">0 graphic assets</div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px">
+              <button type="button" class="btn btn-primary" id="btn-run-publish">
+                Run Automated Publish
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-run-dryrun">
+                Dry Run (Validate Only)
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-console">
+                Clear Console
+              </button>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <div class="sheet-header">
+              <div>
+                <h3 class="sheet-title">Live Google Play API Pipeline</h3>
+                <p class="sheet-desc">Real-time transaction status across edits, uploads, tracks, listings, validation, and commit</p>
+              </div>
+              <span class="badge badge-neutral" id="pipeline-status-pill">Idle</span>
+            </div>
+
+            <div class="pipeline-steps" id="pipeline-steps">
+              <div class="p-step" data-step="auth">
+                <div class="p-step-name">1. Auth & Edit</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+              <div class="p-step" data-step="upload">
+                <div class="p-step-name">2. Upload Build</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+              <div class="p-step" data-step="track">
+                <div class="p-step-name">3. Track & Notes</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+              <div class="p-step" data-step="listing">
+                <div class="p-step-name">4. Store Listing</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+              <div class="p-step" data-step="graphics">
+                <div class="p-step-name">5. Graphics</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+              <div class="p-step" data-step="validate">
+                <div class="p-step-name">6. Validate</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+              <div class="p-step" data-step="commit">
+                <div class="p-step-name">7. Commit</div>
+                <div class="p-step-state">Waiting</div>
+              </div>
+            </div>
+
+            <div class="console-box" id="publish-console" role="log" aria-live="polite">
+              <div class="console-line">
+                <span class="console-time">READY</span>
+                <span class="console-msg info">PlayShip pipeline ready. Click "Run Automated Publish" or "Dry Run" above to start.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-footer-nav">
+            <button type="button" class="btn btn-secondary" id="btn-back-to-listing">← Back to Store Listing</button>
+            <button type="button" class="btn btn-secondary" id="btn-goto-cicd">Export CI/CD Workflow →</button>
+          </div>
+        </section>
+
+        <!-- ==================== RELEASE HISTORY ==================== -->
+        <section class="stage-panel" id="panel-history" aria-labelledby="heading-history">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Audit Log</div>
+              <h2 id="heading-history">Release History</h2>
+              <p>Complete history of live publishes, dry-run validations, and sandbox pipeline simulations.</p>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-history">Refresh</button>
+            </div>
+          </header>
+
+          <div class="sheet">
+            <div id="history-table-wrap">
+              <p class="field-help">No releases recorded yet. Run a publish or dry run in Stage 5.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== CI/CD & CLI EXPORT ==================== -->
+        <section class="stage-panel" id="panel-cicd" aria-labelledby="heading-cicd">
+          <header class="stage-header">
+            <div>
+              <div class="stage-kicker">Hands-Free Automation</div>
+              <h2 id="heading-cicd">CI/CD Pipeline & CLI Script Export</h2>
+              <p>
+                Export your current PlayShip configuration as a ready-to-commit GitHub Actions workflow or a standalone Node.js CLI script for zero-touch releases on every git tag.
+              </p>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-copy-cicd">Copy Active Code</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-download-cicd">Download File</button>
+            </div>
+          </header>
+
+          <div class="sheet">
+            <div class="sub-tabs" role="tablist">
+              <button type="button" class="sub-tab active" id="tab-gha" data-cicd-tab="gha">
+                GitHub Actions (.github/workflows/play-publish.yml)
+              </button>
+              <button type="button" class="sub-tab" id="tab-cli" data-cicd-tab="cli">
+                Standalone Node.js CLI (publish-play.mjs)
+              </button>
+            </div>
+
+            <pre class="code-snippet" id="cicd-code-output" style="max-height: 520px; overflow: auto"></pre>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
